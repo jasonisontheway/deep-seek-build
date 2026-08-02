@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { createPlan, listPlanIds, loadPlan } from "./taskStore.js";
-import { runPlan } from "./orchestrator.js";
-import type { Task } from "./types.js";
+import { runPlan, simulateOrder } from "./orchestrator.js";
+import type { Plan, Task } from "./types.js";
 
 interface TaskInput {
   id: string;
@@ -22,7 +22,7 @@ function usage(): never {
   console.error(
     [
       "Usage:",
-      "  npm run orchestrate -- run <tasks.json> [--validate \"<command>\"]",
+      "  npm run orchestrate -- run <tasks.json> [--validate \"<command>\"] [--dry-run]",
       "  npm run orchestrate -- status [planId]   (defaults to the most recent plan)",
     ].join("\n")
   );
@@ -35,6 +35,7 @@ async function runCommand(args: string[]): Promise<void> {
 
   const validateIndex = args.indexOf("--validate");
   const validateCommand = validateIndex >= 0 ? args[validateIndex + 1] : undefined;
+  const dryRun = args.includes("--dry-run");
 
   const raw = await readFile(path.resolve(tasksFile), "utf8");
   const input = JSON.parse(raw) as PlanInput;
@@ -50,6 +51,26 @@ async function runCommand(args: string[]): Promise<void> {
     maxAttempts: t.maxAttempts ?? 3,
     feedback: [],
   }));
+
+  if (dryRun) {
+    const draft: Plan = {
+      id: "(dry-run, not persisted)",
+      requirement: input.requirement,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      tasks,
+    };
+    const { order, unreachable } = simulateOrder(draft);
+    console.log(`[orchestrator] dry run: ${tasks.length} task(s), no API calls or file writes made.`);
+    console.log(`Execution order: ${order.length ? order.join(" -> ") : "(none)"}`);
+    if (unreachable.length > 0) {
+      console.log(
+        `Unreachable (unmet or cyclic/unknown dependencies): ${unreachable.join(", ")}`
+      );
+      process.exitCode = 1;
+    }
+    return;
+  }
 
   const plan = await createPlan(input.requirement, tasks);
   console.log(`[orchestrator] created ${plan.id} with ${tasks.length} task(s)`);
