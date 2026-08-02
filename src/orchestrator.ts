@@ -1,27 +1,46 @@
-import { writeCode } from "./codeWriter.js";
-import { applyFiles } from "./applyPatch.js";
-import { runValidation } from "./validate.js";
-import { hasFailedTask, isPlanComplete, nextRunnableTask, savePlan } from "./taskStore.js";
-import type { Plan, Task } from "./types.js";
+import { writeCode as defaultWriteCode } from "./codeWriter.js";
+import { applyFiles as defaultApplyFiles } from "./applyPatch.js";
+import { runValidation as defaultRunValidation, type ValidationResult } from "./validate.js";
+import { hasFailedTask, isPlanComplete, nextRunnableTask, savePlan as defaultSavePlan } from "./taskStore.js";
+import type { CodeWriterResult, Plan, Task, WrittenFile } from "./types.js";
 
 export interface OrchestratorOptions {
   repoRoot: string;
   validateCommand?: string;
+  /** Injectable seams for testing; default to the real OpenAI-backed implementations. */
+  writeCode?: (task: Task, repoRoot: string) => Promise<CodeWriterResult>;
+  applyFiles?: (repoRoot: string, files: WrittenFile[]) => Promise<void>;
+  runValidation?: (command: string | undefined, repoRoot: string) => Promise<ValidationResult>;
+  persist?: (plan: Plan) => Promise<void>;
 }
 
-async function runTask(task: Task, plan: Plan, opts: OrchestratorOptions): Promise<void> {
+function resolveDeps(opts: OrchestratorOptions) {
+  return {
+    writeCode: opts.writeCode ?? defaultWriteCode,
+    applyFiles: opts.applyFiles ?? defaultApplyFiles,
+    runValidation: opts.runValidation ?? defaultRunValidation,
+    persist: opts.persist ?? defaultSavePlan,
+  };
+}
+
+async function runTask(
+  task: Task,
+  plan: Plan,
+  opts: OrchestratorOptions,
+  deps: ReturnType<typeof resolveDeps>
+): Promise<void> {
   task.status = "in_progress";
   task.attempts += 1;
-  await savePlan(plan);
+  await deps.persist(plan);
 
   console.log(`\n[orchestrator] dispatching task ${task.id} (attempt ${task.attempts}/${task.maxAttempts})`);
   console.log(`  ${task.description}`);
 
   try {
-    const result = await writeCode(task, opts.repoRoot);
-    await applyFiles(opts.repoRoot, result.files);
+    const result = await deps.writeCode(task, opts.repoRoot);
+    await deps.applyFiles(opts.repoRoot, result.files);
 
-    const validation = await runValidation(opts.validateCommand, opts.repoRoot);
+    const validation = await deps.runValidation(opts.validateCommand, opts.repoRoot);
     if (!validation.passed) {
       task.feedback.push(`Validation failed:\n${validation.output}`);
       task.status = task.attempts >= task.maxAttempts ? "failed" : "needs_revision";
@@ -39,11 +58,13 @@ async function runTask(task: Task, plan: Plan, opts: OrchestratorOptions): Promi
     console.log(`  error: ${message}`);
   }
 
-  await savePlan(plan);
+  await deps.persist(plan);
 }
 
 /** Runs every runnable task in the plan to completion (all done) or until nothing more can proceed. */
 export async function runPlan(plan: Plan, opts: OrchestratorOptions): Promise<Plan> {
+  const deps = resolveDeps(opts);
+
   while (!isPlanComplete(plan)) {
     const task = nextRunnableTask(plan);
     if (!task) {
@@ -54,7 +75,7 @@ export async function runPlan(plan: Plan, opts: OrchestratorOptions): Promise<Pl
       }
       break;
     }
-    await runTask(task, plan, opts);
+    await runTask(task, plan, opts, deps);
   }
 
   const remaining = plan.tasks.filter((t) => t.status !== "done");
