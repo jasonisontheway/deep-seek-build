@@ -61,6 +61,30 @@ async function runTask(
   await deps.persist(plan);
 }
 
+export interface SimulationResult {
+  order: string[];
+  unreachable: string[];
+}
+
+/**
+ * Simulates dependency resolution assuming every task succeeds on its first attempt.
+ * Does not call any external service or touch disk. Useful for validating a plan's
+ * task graph (including catching cycles or typo'd dependency ids, which surface as
+ * `unreachable`) before spending API calls.
+ */
+export function simulateOrder(plan: Plan): SimulationResult {
+  const clone: Plan = structuredClone(plan);
+  const order: string[] = [];
+
+  for (let task = nextRunnableTask(clone); task; task = nextRunnableTask(clone)) {
+    task.status = "done";
+    order.push(task.id);
+  }
+
+  const unreachable = clone.tasks.filter((t) => t.status !== "done").map((t) => t.id);
+  return { order, unreachable };
+}
+
 /** Runs every runnable task in the plan to completion (all done) or until nothing more can proceed. */
 export async function runPlan(plan: Plan, opts: OrchestratorOptions): Promise<Plan> {
   const deps = resolveDeps(opts);
