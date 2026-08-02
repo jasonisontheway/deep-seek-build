@@ -1,0 +1,14 @@
+{
+  "requirement": "Add a greet(name) utility that returns a friendly greeting string.",
+  "tasks": [
+    {
+      "id": "greet-util",
+      "description": "Create src/greet.ts exporting a greet(name: string): string function that returns `Hello, ${name}!`.",
+      "files": ["src/greet.ts"],
+      "acceptanceCriteria": [
+        "Exports a named function `greet`.",
+        "Returns `Hello, <name>!` for any input string."
+      ]
+    }
+  ]
+}

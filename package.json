@@ -1,0 +1,19 @@
+{
+  "name": "deep-seek-build",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Orchestrator that decomposes a requirement into tasks and dispatches each to an OpenAI-powered code-writer worker.",
+  "scripts": {
+    "orchestrate": "tsx src/cli.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "openai": "^4.77.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}
