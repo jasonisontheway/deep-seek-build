@@ -6,7 +6,8 @@
   "description": "Orchestrator that decomposes a requirement into tasks and dispatches each to an OpenAI-powered code-writer worker.",
   "scripts": {
     "orchestrate": "tsx src/cli.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test src/**/*.test.ts"
   },
   "dependencies": {
     "openai": "^4.77.0"
