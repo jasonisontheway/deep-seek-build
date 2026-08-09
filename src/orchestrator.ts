@@ -8,7 +8,7 @@ export interface OrchestratorOptions {
   repoRoot: string;
   validateCommand?: string;
   /** Injectable seams for testing; default to the real OpenAI-backed implementations. */
-  writeCode?: (task: Task, repoRoot: string) => Promise<CodeWriterResult>;
+  writeCode?: (task: Task, repoRoot: string, options?: { validateCommand?: string }) => Promise<CodeWriterResult>;
   applyFiles?: (repoRoot: string, files: WrittenFile[]) => Promise<void>;
   runValidation?: (command: string | undefined, repoRoot: string) => Promise<ValidationResult>;
   persist?: (plan: Plan) => Promise<void>;
@@ -37,7 +37,7 @@ async function runTask(
   console.log(`  ${task.description}`);
 
   try {
-    const result = await deps.writeCode(task, opts.repoRoot);
+    const result = await deps.writeCode(task, opts.repoRoot, { validateCommand: opts.validateCommand });
     await deps.applyFiles(opts.repoRoot, result.files);
 
     const validation = await deps.runValidation(opts.validateCommand, opts.repoRoot);
