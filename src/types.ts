@@ -37,3 +37,7 @@ export interface CodeWriterResult {
   summary: string;
   files: WrittenFile[];
 }
+
+export interface CodeWriterOptions {
+  validateCommand?: string;
+}
